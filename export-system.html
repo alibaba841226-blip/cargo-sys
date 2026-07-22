@@ -156,7 +156,7 @@ body { font-family:-apple-system,sans-serif; background:var(--bg); color:var(--t
 <body>
 
 <div class="topbar">
-  <div class="logo">CARGO<span>SYS</span> <span style="font-size:9px;color:var(--text3);font-weight:400;">v3</span></div>
+  <div class="logo">CARGO<span>SYS</span> <span style="font-size:9px;color:var(--text3);font-weight:400;">v4</span></div>
   <button class="refresh-btn" onclick="loadData(true)">🔄 更新</button>
 </div>
 
@@ -639,8 +639,8 @@ async function moveCont(caseNo, to, ev){
   const url = localStorage.getItem('cargoApiUrl');
   if(!url) return;
   try {
-    const res = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain'},
-      body: JSON.stringify({ action:'move', caseNo: caseNo, to: to }) });
+    const sep = url.indexOf('?') > -1 ? '&' : '?';
+    const res = await fetch(url + sep + 'action=move&caseNo=' + encodeURIComponent(caseNo) + '&to=' + encodeURIComponent(to));
     const r = await res.json();
     if(!r.ok) throw new Error(r.error || '更新失敗');
     const c = DATA.containers.find(x=>x.caseNo===caseNo);
@@ -673,8 +673,8 @@ async function saveSchedule(){
   const btn = document.getElementById('s-save');
   btn.textContent = '儲存中…'; btn.disabled = true;
   try {
-    const res = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain'},
-      body: JSON.stringify({ caseNo: schedCase, eta: eta, ld: ld }) });
+    const sep = url.indexOf('?') > -1 ? '&' : '?';
+    const res = await fetch(url + sep + 'action=setdate&caseNo=' + encodeURIComponent(schedCase) + '&eta=' + encodeURIComponent(eta) + '&ld=' + encodeURIComponent(ld));
     const r = await res.json();
     if(!r.ok) throw new Error(r.error || '更新失敗');
     const c = DATA.containers.find(x=>x.caseNo===schedCase);
