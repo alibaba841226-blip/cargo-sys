@@ -154,7 +154,7 @@ body { font-family:-apple-system,sans-serif; background:var(--bg); color:var(--t
 <body>
 
 <div class="topbar">
-  <div class="logo">CARGO<span>SYS</span></div>
+  <div class="logo">CARGO<span>SYS</span> <span style="font-size:9px;color:var(--text3);font-weight:400;">v2</span></div>
   <button class="refresh-btn" onclick="loadData(true)">🔄 更新</button>
 </div>
 
@@ -162,7 +162,12 @@ body { font-family:-apple-system,sans-serif; background:var(--bg); color:var(--t
 
   <!-- ══ 總覽 ══ -->
   <div id="page-home" class="page active">
-    <div id="home-content"><div class="loading">請先到「設定」貼入 Apps Script API 網址</div></div>
+    <div id="home-top"><div class="loading">請先到「設定」貼入 Apps Script API 網址</div></div>
+    <div class="search-wrap" id="home-search-wrap" style="display:none;">
+      <span class="search-icon">🔍</span>
+      <input class="search-input" id="home-search" placeholder="搜尋貨櫃編號（例：MA-35、US）…" oninput="renderHomeList()">
+    </div>
+    <div id="home-list"></div>
   </div>
 
   <!-- ══ 行事曆 ══ -->
@@ -320,7 +325,7 @@ async function loadData(manual){
   const url = localStorage.getItem('cargoApiUrl');
   const st = document.getElementById('cfg-status');
   if(!url){ if(manual) showPage('setup', document.querySelectorAll('.bnav-item')[4]); return; }
-  if(!DATA) document.getElementById('home-content').innerHTML = '<div class="loading">載入中…</div>';
+  if(!DATA) document.getElementById('home-top').innerHTML = '<div class="loading">載入中…</div>';
   try {
     const u = manual ? url + (url.indexOf('?')>-1?'&':'?') + 'fresh=1' : url;
     const res = await fetch(u);
@@ -330,7 +335,7 @@ async function loadData(manual){
     renderAll();
   } catch(e) {
     st.textContent = '❌ 連接失敗：' + e.message;
-    if(!DATA) document.getElementById('home-content').innerHTML =
+    if(!DATA) document.getElementById('home-top').innerHTML =
       '<div class="empty-hint">載入失敗 😥<br>請確認「設定」中的 API 網址正確、<br>且 Apps Script 部署存取權為「任何人」</div>';
   }
 }
@@ -356,16 +361,27 @@ function card(c){
     + '<span class="car-count">'+cnt+'</span>'
     + '<span class="price-text">'+price+'</span></div></div>';
 }
+let homeFilter = 'all';
+function setHomeFilter(f){
+  homeFilter = (homeFilter === f) ? 'all' : f;   // 再點一次取消篩選
+  renderHome();
+}
+function goWaiting(){
+  showPage('cars', document.querySelectorAll('.bnav-item')[3]);
+  carF = 'waiting';
+  document.querySelectorAll('.filter-chip').forEach(c=>{
+    c.classList.toggle('active', c.dataset.f === 'waiting');
+  });
+  renderCars();
+}
 function renderHome(){
   if(!DATA){ return; }
-  const el = document.getElementById('home-content');
   const cs = DATA.containers || [];
   const arrived = cs.filter(c=>c.status==='ARRIVED');
   const loaded  = cs.filter(c=>c.status==='LOADED');
   const noPriceCnt = (DATA.summary||[]).filter(s=>s.noPrice).length;
   const incomplete = (DATA.incomplete||[]).length;
 
-  // 7天內 ETA
   const now = new Date(), week = new Date(now.getTime()+7*86400000);
   const soon = loaded.filter(c=>{ const d=parseMD(c.eta); return d && d>=now && d<=week; });
   let alertHtml = '';
@@ -374,20 +390,43 @@ function renderHome(){
       + '<div class="alert-text"><strong>'+soon.length+' 個貨櫃</strong> 7天內到港：'
       + soon.map(c=>esc(c.caseNo)+'（'+esc(c.eta)+'）').join('、') + '</div></div>';
   }
-
-  let html = alertHtml
+  function sel(f){ return homeFilter===f ? 'border-color:var(--accent);' : ''; }
+  document.getElementById('home-top').innerHTML = alertHtml
     + '<div class="stats-row">'
-    + '<div class="stat-card c-arrived"><div class="stat-label">已抵達</div><div class="stat-value">'+arrived.length+'</div><div class="stat-sub">貨櫃已到港</div></div>'
-    + '<div class="stat-card c-loaded"><div class="stat-label">在海上</div><div class="stat-value">'+loaded.length+'</div><div class="stat-sub">已裝未到港</div></div>'
-    + '<div class="stat-card c-waiting"><div class="stat-label">待分配車輛</div><div class="stat-value">'+((DATA.waiting||[]).length)+'</div><div class="stat-sub">WAITING</div></div>'
-    + '<div class="stat-card c-alert"><div class="stat-label">缺價錢貨櫃</div><div class="stat-value">'+noPriceCnt+'</div><div class="stat-sub">另有 '+incomplete+' 台車資料不完整</div></div>'
+    + '<div class="stat-card c-arrived" style="cursor:pointer;'+sel('ARRIVED')+'" onclick="setHomeFilter(\'ARRIVED\')"><div class="stat-label">已抵達</div><div class="stat-value">'+arrived.length+'</div><div class="stat-sub">點我篩選 ▾</div></div>'
+    + '<div class="stat-card c-loaded" style="cursor:pointer;'+sel('LOADED')+'" onclick="setHomeFilter(\'LOADED\')"><div class="stat-label">在海上</div><div class="stat-value">'+loaded.length+'</div><div class="stat-sub">點我篩選 ▾</div></div>'
+    + '<div class="stat-card c-waiting" style="cursor:pointer;" onclick="goWaiting()"><div class="stat-label">待分配車輛</div><div class="stat-value">'+((DATA.waiting||[]).length)+'</div><div class="stat-sub">點我看清單 →</div></div>'
+    + '<div class="stat-card c-alert" style="cursor:pointer;'+sel('noprice')+'" onclick="setHomeFilter(\'noprice\')"><div class="stat-label">缺價錢貨櫃</div><div class="stat-value">'+noPriceCnt+'</div><div class="stat-sub">另有 '+incomplete+' 台車資料不完整</div></div>'
     + '</div>';
+  document.getElementById('home-search-wrap').style.display = 'block';
+  renderHomeList();
+}
+function renderHomeList(){
+  if(!DATA) return;
+  const q = (document.getElementById('home-search').value||'').toUpperCase().replace(/[\s]/g,'');
+  let cs = DATA.containers || [];
+  if(q) cs = cs.filter(c=>String(c.caseNo).toUpperCase().replace(/\s/g,'').indexOf(q)>-1);
+  if(homeFilter==='ARRIVED') cs = cs.filter(c=>c.status==='ARRIVED');
+  if(homeFilter==='LOADED')  cs = cs.filter(c=>c.status==='LOADED');
+  if(homeFilter==='noprice') cs = cs.filter(c=>{ const s=summaryOf(c.caseNo); return s && s.noPrice; });
 
-  html += '<div class="sec-head"><div class="sec-title"><div class="dot dot-l"></div>在海上（LOADED）</div></div>';
-  html += loaded.length ? loaded.map(card).join('') : '<div class="empty-hint">目前沒有在海上的貨櫃</div>';
-  html += '<div class="divider"><div class="divider-line"></div><div class="divider-text">已抵達 ARRIVED</div><div class="divider-line"></div></div>';
-  html += arrived.map(card).join('');
-  el.innerHTML = html;
+  const el = document.getElementById('home-list');
+  if(!cs.length){ el.innerHTML = '<div class="empty-hint">找不到符合的貨櫃</div>'; return; }
+
+  if(homeFilter==='all' && !q){
+    const loaded = cs.filter(c=>c.status==='LOADED');
+    const arrived = cs.filter(c=>c.status==='ARRIVED');
+    el.innerHTML =
+      '<div class="sec-head"><div class="sec-title"><div class="dot dot-l"></div>在海上（LOADED）</div></div>'
+      + (loaded.length ? loaded.map(card).join('') : '<div class="empty-hint">目前沒有在海上的貨櫃</div>')
+      + '<div class="divider"><div class="divider-line"></div><div class="divider-text">已抵達 ARRIVED</div><div class="divider-line"></div></div>'
+      + arrived.map(card).join('');
+  } else {
+    const label = homeFilter==='ARRIVED' ? '已抵達' : homeFilter==='LOADED' ? '在海上' : homeFilter==='noprice' ? '缺價錢貨櫃' : '搜尋結果';
+    el.innerHTML =
+      '<div class="sec-head"><div class="sec-title"><div class="dot dot-a"></div>'+label+'（'+cs.length+'）</div></div>'
+      + cs.map(card).join('');
+  }
 }
 
 // ── DETAIL ──
