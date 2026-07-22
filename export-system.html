@@ -243,7 +243,7 @@ body { font-family:-apple-system,sans-serif; background:var(--bg); color:var(--t
       <div class="modal-title">
         <span id="d-caseno" style="color:var(--accent);font-family:monospace;"></span>
         <span id="d-status" class="status-badge"></span>
-        <span id="d-exporter" class="exporter-tag"></span>
+        <span id="d-exporter"></span>
       </div>
     </div>
     <div class="modal-body">
@@ -252,6 +252,29 @@ body { font-family:-apple-system,sans-serif; background:var(--bg); color:var(--t
       <div id="d-cars"></div>
       <div class="finance-bar" id="d-finance"></div>
       <button class="btn-ghost" onclick="document.getElementById('detail-modal').classList.remove('show')" style="margin-top:14px;">關閉</button>
+    </div>
+  </div>
+</div>
+
+<!-- SCHEDULE EDIT MODAL -->
+<div class="modal-overlay" id="sched-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title"><span id="s-caseno" style="color:var(--accent);font-family:monospace;"></span><span style="font-size:13px;color:var(--text2);font-weight:400;">修改日期</span></div>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>ETA 到港日（MM/DD）</label>
+        <input id="s-eta" placeholder="例：07/25">
+      </div>
+      <div class="form-group">
+        <label>L/D 裝櫃日（MM/DD）</label>
+        <input id="s-ld" placeholder="例：07/10">
+      </div>
+      <div style="font-size:11px;color:var(--text3);line-height:1.6;margin-bottom:6px;">儲存後直接寫入 MASTER 檔 EXPO INFO 2026 的 ETA(H欄) 與 L,D(B欄)。留空的欄位不會更動。</div>
+      <button class="btn-primary" id="s-save" onclick="saveSchedule()">💾 儲存並更新 Google Sheets</button>
+      <button class="btn-ghost" onclick="document.getElementById('sched-modal').classList.remove('show')">取消</button>
     </div>
   </div>
 </div>
@@ -297,15 +320,17 @@ async function loadData(manual){
   const url = localStorage.getItem('cargoApiUrl');
   const st = document.getElementById('cfg-status');
   if(!url){ if(manual) showPage('setup', document.querySelectorAll('.bnav-item')[4]); return; }
-  document.getElementById('home-content').innerHTML = '<div class="loading">載入中…</div>';
+  if(!DATA) document.getElementById('home-content').innerHTML = '<div class="loading">載入中…</div>';
   try {
-    const res = await fetch(url);
+    const u = manual ? url + (url.indexOf('?')>-1?'&':'?') + 'fresh=1' : url;
+    const res = await fetch(u);
     DATA = await res.json();
+    try { localStorage.setItem('cargoData', JSON.stringify(DATA)); } catch(e){}
     st.textContent = '✓ 已連接，最後更新：' + new Date().toLocaleString('zh-TW');
     renderAll();
   } catch(e) {
     st.textContent = '❌ 連接失敗：' + e.message;
-    document.getElementById('home-content').innerHTML =
+    if(!DATA) document.getElementById('home-content').innerHTML =
       '<div class="empty-hint">載入失敗 😥<br>請確認「設定」中的 API 網址正確、<br>且 Apps Script 部署存取權為「任何人」</div>';
   }
 }
@@ -374,7 +399,7 @@ function showDetail(caseNo){
   const stEl = document.getElementById('d-status');
   stEl.textContent = c.status;
   stEl.className = 'status-badge ' + (c.status==='ARRIVED'?'sb-arrived':'sb-loaded');
-  document.getElementById('d-exporter').outerHTML = expTag(c.exporter) || '<span id="d-exporter"></span>';
+  document.getElementById('d-exporter').innerHTML = expTag(c.exporter);
 
   const g = [
     ['ETA', c.eta], ['L/D 裝櫃日', c.ld], ['貨櫃號', c.contNo], ['船公司', c.line],
@@ -530,7 +555,7 @@ function renderCalendar(){
     if(saudiHolidays[mmdd]) cls += ' holiday';
     cell.className = cls;
     const evHtml = evs.filter(e=>e.date===dateStr)
-      .map(e=>'<div class="cal-event '+(e.type==='ld'?'ev-ld':'ev-eta')+'">'+esc(e.label)+'</div>').join('');
+      .map(e=>'<div class="cal-event '+(e.type==='ld'?'ev-ld':'ev-eta')+'" onclick="editSchedule(\''+esc(e.label)+'\',event)">'+esc(e.label)+'</div>').join('');
     const hHtml = saudiHolidays[mmdd] ? '<div class="cal-event ev-holiday">🇸🇦</div>' : '';
     cell.innerHTML = '<div class="cal-day-num">'+d+'</div><div class="cal-events">'+evHtml+hHtml+'</div>';
     grid.appendChild(cell);
@@ -554,9 +579,50 @@ document.querySelectorAll('.modal-overlay').forEach(o=>{
   o.addEventListener('click', e=>{ if(e.target===o) o.classList.remove('show'); });
 });
 
+// ── 行事曆改日期 → 寫回 EXPO INFO ──
+let schedCase = null;
+function editSchedule(caseNo, ev){
+  if(ev) ev.stopPropagation();
+  const c = (DATA && DATA.containers || []).find(x=>x.caseNo===caseNo);
+  if(!c) return;
+  schedCase = caseNo;
+  document.getElementById('s-caseno').textContent = caseNo;
+  document.getElementById('s-eta').value = c.eta || '';
+  document.getElementById('s-ld').value = c.ld || '';
+  document.getElementById('sched-modal').classList.add('show');
+}
+async function saveSchedule(){
+  const url = localStorage.getItem('cargoApiUrl');
+  if(!url || !schedCase) return;
+  const eta = document.getElementById('s-eta').value.trim();
+  const ld = document.getElementById('s-ld').value.trim();
+  const btn = document.getElementById('s-save');
+  btn.textContent = '儲存中…'; btn.disabled = true;
+  try {
+    const res = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain'},
+      body: JSON.stringify({ caseNo: schedCase, eta: eta, ld: ld }) });
+    const r = await res.json();
+    if(!r.ok) throw new Error(r.error || '更新失敗');
+    const c = DATA.containers.find(x=>x.caseNo===schedCase);
+    if(c){ c.eta = eta; c.ld = ld; }
+    localStorage.setItem('cargoData', JSON.stringify(DATA));
+    document.getElementById('sched-modal').classList.remove('show');
+    renderAll();
+    alert('✓ ' + schedCase + ' 已更新到 MASTER 檔');
+  } catch(e) {
+    alert('❌ ' + e.message);
+  }
+  btn.textContent = '💾 儲存並更新 Google Sheets'; btn.disabled = false;
+}
+
 // ── init ──
 const savedUrl = localStorage.getItem('cargoApiUrl');
-if(savedUrl){ document.getElementById('cfg-api').value = savedUrl; loadData(); }
+if(savedUrl){ document.getElementById('cfg-api').value = savedUrl; }
+try {
+  const cached = localStorage.getItem('cargoData');
+  if(cached){ DATA = JSON.parse(cached); renderAll(); }
+} catch(e){}
+if(savedUrl) loadData();
 renderCalendar();
 </script>
 </body>
