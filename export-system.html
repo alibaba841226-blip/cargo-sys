@@ -156,8 +156,8 @@ body { font-family:-apple-system,sans-serif; background:var(--bg); color:var(--t
 <body>
 
 <div class="topbar">
-  <div class="logo">CARGO<span>SYS</span> <span style="font-size:9px;color:var(--text3);font-weight:400;">v5</span></div>
-  <button class="refresh-btn" onclick="loadData(true)">🔄 更新</button>
+  <div class="logo">CARGO<span>SYS</span> <span style="font-size:9px;color:var(--text3);font-weight:400;">v6</span></div>
+  <button class="refresh-btn" id="refresh-btn" onclick="loadData(true)">🔄 更新</button>
 </div>
 
 <div class="scroll-area">
@@ -328,8 +328,10 @@ function saveConfig(){
 async function loadData(manual){
   const url = localStorage.getItem('cargoApiUrl');
   const st = document.getElementById('cfg-status');
+  const rb = document.getElementById('refresh-btn');
   if(!url){ if(manual) showPage('setup', document.querySelectorAll('.bnav-item')[4]); return; }
   if(!DATA) document.getElementById('home-top').innerHTML = '<div class="loading">載入中…</div>';
+  if(manual && rb){ rb.textContent = '⏳ 更新中…'; rb.disabled = true; }
   try {
     const u = manual ? url + (url.indexOf('?')>-1?'&':'?') + 'fresh=1' : url;
     const res = await fetch(u);
@@ -337,11 +339,14 @@ async function loadData(manual){
     try { localStorage.setItem('cargoData', JSON.stringify(DATA)); } catch(e){}
     st.textContent = '✓ 已連接，最後更新：' + new Date().toLocaleString('zh-TW');
     renderAll();
+    if(manual) alert('✓ 已更新為最新資料');
   } catch(e) {
     st.textContent = '❌ 連接失敗：' + e.message;
+    if(manual) alert('❌ 更新失敗：' + e.message + '\n請稍後再試');
     if(!DATA) document.getElementById('home-top').innerHTML =
       '<div class="empty-hint">載入失敗 😥<br>請確認「設定」中的 API 網址正確、<br>且 Apps Script 部署存取權為「任何人」</div>';
   }
+  if(rb){ rb.textContent = '🔄 更新'; rb.disabled = false; }
 }
 
 function renderAll(){ renderHome(); renderCalendar(); renderBoss(); renderCars(); }
