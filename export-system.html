@@ -156,7 +156,7 @@ body { font-family:-apple-system,sans-serif; background:var(--bg); color:var(--t
 <body>
 
 <div class="topbar">
-  <div class="logo">CARGO<span>SYS</span> <span style="font-size:9px;color:var(--text3);font-weight:400;">v6</span></div>
+  <div class="logo">CARGO<span>SYS</span> <span style="font-size:9px;color:var(--text3);font-weight:400;">v7</span></div>
   <button class="refresh-btn" id="refresh-btn" onclick="loadData(true)">🔄 更新</button>
 </div>
 
@@ -333,8 +333,9 @@ async function loadData(manual){
   if(!DATA) document.getElementById('home-top').innerHTML = '<div class="loading">載入中…</div>';
   if(manual && rb){ rb.textContent = '⏳ 更新中…'; rb.disabled = true; }
   try {
-    const u = manual ? url + (url.indexOf('?')>-1?'&':'?') + 'fresh=1' : url;
-    const res = await fetch(u);
+    let res;
+    try { res = await fetch(url); }
+    catch(e1) { res = await fetch(url); }   // 失敗自動重試一次
     DATA = await res.json();
     try { localStorage.setItem('cargoData', JSON.stringify(DATA)); } catch(e){}
     st.textContent = '✓ 已連接，最後更新：' + new Date().toLocaleString('zh-TW');
